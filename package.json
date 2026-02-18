@@ -1,0 +1,15 @@
+{
+  "name": "autoscan-ai",
+  "version": "5.0.0",
+  "description": "AutoScan AI - AI-powered car diagnostics with OBD2 codes",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

@@ -1,0 +1,1750 @@
+<!DOCTYPE html>
+<html lang="ht">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0c0c14">
+<title>AutoScan AI v5</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { background: #0c0c14; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
+  #root { min-height: 100vh; min-height: 100dvh; }
+  input, select, textarea, button { font-size: 16px !important; touch-action: manipulation; }
+  select { min-height: 44px; }
+  button { min-height: 44px; }
+  textarea { min-height: 120px; }
+  @media (min-width: 640px) {
+    input, select, textarea { font-size: 16px !important; }
+    button { font-size: 15px !important; }
+  }
+  @media (min-width: 1024px) {
+    #root { display: flex; justify-content: center; }
+  }
+  html { scroll-behavior: smooth; -webkit-overflow-scrolling: touch; }
+
+  /* Animations */
+  @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slideDown { from { opacity: 0; max-height: 0; } to { opacity: 1; max-height: 1000px; } }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+  @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+  @keyframes glow { 0%, 100% { box-shadow: 0 0 5px rgba(255,149,0,0.2); } 50% { box-shadow: 0 0 20px rgba(255,149,0,0.4), 0 0 40px rgba(255,45,85,0.2); } }
+  @keyframes scanLine { 0% { top: 0; } 100% { top: 100%; } }
+  @keyframes rotateGlow { 0% { filter: hue-rotate(0deg); } 100% { filter: hue-rotate(360deg); } }
+  @keyframes countUp { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: scale(1); } }
+  @keyframes borderGlow {
+    0%, 100% { border-color: rgba(255,149,0,0.3); }
+    50% { border-color: rgba(255,45,85,0.5); }
+  }
+
+  .fade-in-up { animation: fadeInUp 0.5s ease-out forwards; }
+  .fade-in { animation: fadeIn 0.4s ease-out forwards; }
+  .pulse { animation: pulse 2s ease-in-out infinite; }
+  .glow { animation: glow 3s ease-in-out infinite; }
+  .shimmer-bg {
+    background: linear-gradient(90deg, transparent 0%, rgba(255,149,0,0.05) 50%, transparent 100%);
+    background-size: 200% 100%;
+    animation: shimmer 2s linear infinite;
+  }
+
+  /* Custom Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,149,0,0.2); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255,149,0,0.4); }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+    background: rgba(20,20,35,0.95); border: 1px solid rgba(255,149,0,0.3);
+    backdrop-filter: blur(20px); border-radius: 12px; padding: 12px 24px;
+    color: #ff9500; font-size: 13px; font-weight: 600; z-index: 9999;
+    animation: fadeInUp 0.3s ease-out; pointer-events: none;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+
+  /* PDF styles for print */
+  @media print {
+    body { background: white !important; color: black !important; }
+    .no-print { display: none !important; }
+  }
+</style>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-type="module">
+const { useState, useEffect, useRef, useCallback, useMemo } = React;
+
+// ══════════════════════════════════════════════════
+// RESPONSIVE HOOK
+// ══════════════════════════════════════════════════
+function useResponsive() {
+  const [screen, setScreen] = useState({
+    w: window.innerWidth,
+    isPhone: window.innerWidth < 640,
+    isTablet: window.innerWidth >= 640 && window.innerWidth < 1024,
+    isDesktop: window.innerWidth >= 1024,
+  });
+  useEffect(() => {
+    const handle = () => {
+      const w = window.innerWidth;
+      setScreen({ w, isPhone: w < 640, isTablet: w >= 640 && w < 1024, isDesktop: w >= 1024 });
+    };
+    window.addEventListener("resize", handle);
+    return () => window.removeEventListener("resize", handle);
+  }, []);
+  return screen;
+}
+
+// ══════════════════════════════════════════════════
+// LOCALIZATION
+// ══════════════════════════════════════════════════
+const UI = {
+  ht: {
+    name: "Kreyòl", flag: "🇭🇹",
+    title: "AutoScan AI",
+    subtitle: "Mekanisyen vityèl ou — Dyagnostik machin ak IA",
+    tabObd: "Kòd OBD2",
+    tabSymptom: "Sentòm",
+    tabFavorites: "Favori",
+    tabStats: "Estatistik",
+    obdPlaceholder: "Antre kòd erè a (ex: P0300, P0171, C0035...)",
+    obdHint: "Ekri kòd OBD2 ou jwenn nan skanè machin ou a",
+    symptomPlaceholder: "Dekri pwoblèm machin ou a...",
+    symptomHint: "Egzanp: Machin nan fè yon bri lè m frenen, motè a cho twòp, limyè check engine limen...",
+    scan: "🔍 Dyagnostik",
+    scanning: "⏳ Analiz an kou...",
+    results: "Rezilta Dyagnostik",
+    problem: "Pwoblèm",
+    cause: "Koz posib",
+    severity: "Gravite",
+    urgency: "Ijans",
+    repair: "Reparasyon",
+    cost: "Estimasyon pri",
+    tips: "Konsey",
+    high: "Grav",
+    medium: "Mwayèn",
+    low: "Ba",
+    urgent: "Ijan — Pa kondui!",
+    soon: "Fè l byento",
+    canWait: "Ka tann yon ti tan",
+    clear: "Efase",
+    errorMsg: "Erè nan analiz la. Eseye ankò.",
+    carInfo: "Enfòmasyon machin (opsyonèl)",
+    make: "Mak",
+    model: "Modèl",
+    year: "Ane",
+    makePlaceholder: "Ex: Toyota",
+    modelPlaceholder: "Ex: Corolla",
+    yearPlaceholder: "Ex: 2018",
+    history: "Istorik",
+    noHistory: "Pa gen istorik ankò",
+    commonCodes: "Kòd OBD2 komen",
+    empty: "Antre yon kòd OBD2 oswa dekri sentòm machin ou a!",
+    disclaimer: "⚠️ Sa se yon zouti enfòmasyon sèlman. Toujou konsilte yon mekanisyen pwofesyonèl.",
+    repairSteps: "Etap pa etap pou repare",
+    toolsNeeded: "Zouti ou bezwen",
+    difficulty: "Difikilte",
+    estimatedTime: "Tan estime",
+    easy: "Fasil",
+    hard: "Difisil",
+    apiKeyTitle: "🔑 Kle API Anthropic",
+    apiKeyPlaceholder: "sk-ant-api...",
+    apiKeySave: "Anrejistre",
+    apiKeyHint: "Kle ou a ap rete sou aparèy ou sèlman (localStorage)",
+    apiKeyRemove: "Retire kle",
+    apiKeyRequired: "Ou bezwen yon kle API Anthropic pou itilize dyagnostik la",
+    apiKeyGet: "Jwenn kle API ou sou console.anthropic.com",
+    exportPdf: "📄 Ekspòte PDF",
+    exportSuccess: "PDF la telechaje!",
+    addFavorite: "⭐ Ajoute nan favori",
+    removeFavorite: "💛 Retire nan favori",
+    favoriteAdded: "Ajoute nan favori!",
+    favoriteRemoved: "Retire nan favori",
+    noFavorites: "Pa gen favori ankò",
+    clearHistory: "🗑️ Efase tout istorik",
+    clearHistoryConfirm: "Tout istorik efase!",
+    totalScans: "Total skan",
+    topCodes: "Kòd pi souvan",
+    avgSeverity: "Gravite mwayèn",
+    settings: "⚙️ Paramèt",
+    darkMode: "Mòd fonse",
+    offlineMode: "Mòd san entènèt",
+    offlineHint: "Itilize kach dyagnostik si pa gen entènèt",
+    cachedResults: "Rezilta nan kach",
+    online: "Anliy",
+    offline: "San entènèt",
+    version: "v5.0",
+    searchCodes: "Chèche kòd...",
+    allCategories: "Tout",
+    codeCategories: {
+      P: "Powertrain (Motè/Transmisyon)",
+      C: "Chassis",
+      B: "Body (Kò)",
+      U: "Network (Rezo)",
+    },
+    deleteHistoryItem: "Efase",
+    rerunDiagnosis: "Rediagnostik",
+  },
+  fr: {
+    name: "Français", flag: "🇫🇷",
+    title: "AutoScan AI",
+    subtitle: "Votre mécanicien virtuel — Diagnostic auto par IA",
+    tabObd: "Code OBD2",
+    tabSymptom: "Symptôme",
+    tabFavorites: "Favoris",
+    tabStats: "Statistiques",
+    obdPlaceholder: "Entrez le code d'erreur (ex: P0300, P0171, C0035...)",
+    obdHint: "Écrivez le code OBD2 trouvé par votre scanner auto",
+    symptomPlaceholder: "Décrivez le problème de votre véhicule...",
+    symptomHint: "Exemple : La voiture fait un bruit en freinant, le moteur surchauffe, le voyant moteur s'allume...",
+    scan: "🔍 Diagnostic",
+    scanning: "⏳ Analyse en cours...",
+    results: "Résultats du Diagnostic",
+    problem: "Problème",
+    cause: "Cause possible",
+    severity: "Sévérité",
+    urgency: "Urgence",
+    repair: "Réparation",
+    cost: "Estimation prix",
+    tips: "Conseils",
+    high: "Grave",
+    medium: "Moyen",
+    low: "Faible",
+    urgent: "Urgent — Ne pas conduire !",
+    soon: "À faire bientôt",
+    canWait: "Peut attendre un peu",
+    clear: "Effacer",
+    errorMsg: "Erreur d'analyse. Réessayez.",
+    carInfo: "Info véhicule (optionnel)",
+    make: "Marque",
+    model: "Modèle",
+    year: "Année",
+    makePlaceholder: "Ex: Toyota",
+    modelPlaceholder: "Ex: Corolla",
+    yearPlaceholder: "Ex: 2018",
+    history: "Historique",
+    noHistory: "Pas encore d'historique",
+    commonCodes: "Codes OBD2 courants",
+    empty: "Entrez un code OBD2 ou décrivez les symptômes de votre véhicule !",
+    disclaimer: "⚠️ Cet outil est informatif uniquement. Consultez toujours un mécanicien professionnel.",
+    repairSteps: "Étapes de réparation",
+    toolsNeeded: "Outils nécessaires",
+    difficulty: "Difficulté",
+    estimatedTime: "Temps estimé",
+    easy: "Facile",
+    hard: "Difficile",
+    apiKeyTitle: "🔑 Clé API Anthropic",
+    apiKeyPlaceholder: "sk-ant-api...",
+    apiKeySave: "Enregistrer",
+    apiKeyHint: "Votre clé reste uniquement sur votre appareil (localStorage)",
+    apiKeyRemove: "Supprimer la clé",
+    apiKeyRequired: "Vous avez besoin d'une clé API Anthropic pour utiliser le diagnostic",
+    apiKeyGet: "Obtenez votre clé API sur console.anthropic.com",
+    exportPdf: "📄 Exporter PDF",
+    exportSuccess: "PDF téléchargé !",
+    addFavorite: "⭐ Ajouter aux favoris",
+    removeFavorite: "💛 Retirer des favoris",
+    favoriteAdded: "Ajouté aux favoris !",
+    favoriteRemoved: "Retiré des favoris",
+    noFavorites: "Pas encore de favoris",
+    clearHistory: "🗑️ Effacer l'historique",
+    clearHistoryConfirm: "Historique effacé !",
+    totalScans: "Total scans",
+    topCodes: "Codes fréquents",
+    avgSeverity: "Sévérité moyenne",
+    settings: "⚙️ Paramètres",
+    darkMode: "Mode sombre",
+    offlineMode: "Mode hors-ligne",
+    offlineHint: "Utiliser le cache si pas d'internet",
+    cachedResults: "Résultats en cache",
+    online: "En ligne",
+    offline: "Hors ligne",
+    version: "v5.0",
+    searchCodes: "Rechercher code...",
+    allCategories: "Tous",
+    codeCategories: {
+      P: "Powertrain (Moteur/Transmission)",
+      C: "Chassis",
+      B: "Body (Carrosserie)",
+      U: "Network (Réseau)",
+    },
+    deleteHistoryItem: "Supprimer",
+    rerunDiagnosis: "Rediagnostic",
+  },
+  en: {
+    name: "English", flag: "🇺🇸",
+    title: "AutoScan AI",
+    subtitle: "Your virtual mechanic — AI-powered car diagnostics",
+    tabObd: "OBD2 Code",
+    tabSymptom: "Symptom",
+    tabFavorites: "Favorites",
+    tabStats: "Statistics",
+    obdPlaceholder: "Enter error code (e.g., P0300, P0171, C0035...)",
+    obdHint: "Enter the OBD2 code from your car scanner",
+    symptomPlaceholder: "Describe your car's problem...",
+    symptomHint: "Example: Car makes noise when braking, engine overheats, check engine light is on...",
+    scan: "🔍 Diagnose",
+    scanning: "⏳ Analyzing...",
+    results: "Diagnostic Results",
+    problem: "Problem",
+    cause: "Possible cause",
+    severity: "Severity",
+    urgency: "Urgency",
+    repair: "Repair",
+    cost: "Cost estimate",
+    tips: "Tips",
+    high: "High",
+    medium: "Medium",
+    low: "Low",
+    urgent: "Urgent — Don't drive!",
+    soon: "Fix soon",
+    canWait: "Can wait a bit",
+    clear: "Clear",
+    errorMsg: "Analysis error. Try again.",
+    carInfo: "Vehicle info (optional)",
+    make: "Make",
+    model: "Model",
+    year: "Year",
+    makePlaceholder: "E.g., Toyota",
+    modelPlaceholder: "E.g., Corolla",
+    yearPlaceholder: "E.g., 2018",
+    history: "History",
+    noHistory: "No history yet",
+    commonCodes: "Common OBD2 codes",
+    empty: "Enter an OBD2 code or describe your car's symptoms!",
+    disclaimer: "⚠️ This is an informational tool only. Always consult a professional mechanic.",
+    repairSteps: "Step-by-step repair process",
+    toolsNeeded: "Tools needed",
+    difficulty: "Difficulty",
+    estimatedTime: "Estimated time",
+    easy: "Easy",
+    hard: "Hard",
+    apiKeyTitle: "🔑 Anthropic API Key",
+    apiKeyPlaceholder: "sk-ant-api...",
+    apiKeySave: "Save",
+    apiKeyHint: "Your key stays only on your device (localStorage)",
+    apiKeyRemove: "Remove key",
+    apiKeyRequired: "You need an Anthropic API key to use the diagnostic",
+    apiKeyGet: "Get your API key at console.anthropic.com",
+    exportPdf: "📄 Export PDF",
+    exportSuccess: "PDF downloaded!",
+    addFavorite: "⭐ Add to favorites",
+    removeFavorite: "💛 Remove from favorites",
+    favoriteAdded: "Added to favorites!",
+    favoriteRemoved: "Removed from favorites",
+    noFavorites: "No favorites yet",
+    clearHistory: "🗑️ Clear all history",
+    clearHistoryConfirm: "History cleared!",
+    totalScans: "Total scans",
+    topCodes: "Top codes",
+    avgSeverity: "Average severity",
+    settings: "⚙️ Settings",
+    darkMode: "Dark mode",
+    offlineMode: "Offline mode",
+    offlineHint: "Use cached diagnostics when offline",
+    cachedResults: "Cached results",
+    online: "Online",
+    offline: "Offline",
+    version: "v5.0",
+    searchCodes: "Search codes...",
+    allCategories: "All",
+    codeCategories: {
+      P: "Powertrain (Engine/Transmission)",
+      C: "Chassis",
+      B: "Body",
+      U: "Network",
+    },
+    deleteHistoryItem: "Delete",
+    rerunDiagnosis: "Re-diagnose",
+  },
+};
+
+// ══════════════════════════════════════════════════
+// EXPANDED OBD2 CODE DATABASE
+// ══════════════════════════════════════════════════
+const COMMON_CODES = [
+  // Powertrain - Engine
+  { code: "P0300", cat: "P", desc: { ht: "Motè fè rate (plizyè silend)", fr: "Ratés d'allumage multiples", en: "Random/multiple cylinder misfire" } },
+  { code: "P0301", cat: "P", desc: { ht: "Silend 1 fè rate", fr: "Raté cylindre 1", en: "Cylinder 1 misfire" } },
+  { code: "P0302", cat: "P", desc: { ht: "Silend 2 fè rate", fr: "Raté cylindre 2", en: "Cylinder 2 misfire" } },
+  { code: "P0171", cat: "P", desc: { ht: "Melanj twò meg (Bank 1)", fr: "Mélange trop pauvre (Bank 1)", en: "System too lean (Bank 1)" } },
+  { code: "P0172", cat: "P", desc: { ht: "Melanj twò rich (Bank 1)", fr: "Mélange trop riche (Bank 1)", en: "System too rich (Bank 1)" } },
+  { code: "P0420", cat: "P", desc: { ht: "Katalitik pa bon (Bank 1)", fr: "Catalyseur défaillant (Bank 1)", en: "Catalyst efficiency below threshold (Bank 1)" } },
+  { code: "P0128", cat: "P", desc: { ht: "Tèmosta - motè pa chofe ase", fr: "Thermostat - température moteur basse", en: "Coolant thermostat - temp below regulating" } },
+  { code: "P0455", cat: "P", desc: { ht: "Gwo fwit nan sistèm EVAP", fr: "Grande fuite système EVAP", en: "EVAP system large leak" } },
+  { code: "P0442", cat: "P", desc: { ht: "Ti fwit nan sistèm EVAP", fr: "Petite fuite système EVAP", en: "EVAP system small leak" } },
+  { code: "P0440", cat: "P", desc: { ht: "Sistèm EVAP pa fonksyone", fr: "Système EVAP dysfonctionnel", en: "EVAP system malfunction" } },
+  { code: "P0401", cat: "P", desc: { ht: "EGR - pa ase gaz resikle", fr: "EGR - débit insuffisant", en: "EGR insufficient flow" } },
+  { code: "P0411", cat: "P", desc: { ht: "Sistèm AIR - move debi", fr: "Système AIR - débit incorrect", en: "Secondary air injection incorrect flow" } },
+  { code: "P0500", cat: "P", desc: { ht: "Sansè vitès machin", fr: "Capteur vitesse véhicule", en: "Vehicle speed sensor malfunction" } },
+  { code: "P0505", cat: "P", desc: { ht: "Kontrol ralanti (IAC)", fr: "Contrôle ralenti (IAC)", en: "Idle control system malfunction" } },
+  // Powertrain - Transmission
+  { code: "P0700", cat: "P", desc: { ht: "Pwoblèm sistèm transmisyon", fr: "Problème système transmission", en: "Transmission control system malfunction" } },
+  { code: "P0715", cat: "P", desc: { ht: "Sansè vitès antre transmisyon", fr: "Capteur vitesse entrée transmission", en: "Input/turbine speed sensor" } },
+  { code: "P0730", cat: "P", desc: { ht: "Rapò transmisyon pa kòrèk", fr: "Rapport transmission incorrect", en: "Incorrect gear ratio" } },
+  { code: "P0750", cat: "P", desc: { ht: "Solenoyid transmisyon A", fr: "Solénoïde transmission A", en: "Shift solenoid A malfunction" } },
+  // Powertrain - Fuel
+  { code: "P0200", cat: "P", desc: { ht: "Enjektè gaz - sikwi", fr: "Injecteur - circuit", en: "Injector circuit malfunction" } },
+  { code: "P0217", cat: "P", desc: { ht: "Motè cho twòp", fr: "Moteur en surchauffe", en: "Engine overheating condition" } },
+  { code: "P0335", cat: "P", desc: { ht: "Sansè pozisyon vilbreken", fr: "Capteur position vilebrequin", en: "Crankshaft position sensor" } },
+  { code: "P0340", cat: "P", desc: { ht: "Sansè pozisyon arbr a kam", fr: "Capteur position arbre à cames", en: "Camshaft position sensor" } },
+  { code: "P0113", cat: "P", desc: { ht: "Sansè tanperati lè aspirasyon", fr: "Capteur température air admission", en: "Intake air temperature sensor high" } },
+  { code: "P0131", cat: "P", desc: { ht: "Sansè oksijèn (O2) Bank 1", fr: "Sonde lambda Bank 1 - basse tension", en: "O2 sensor low voltage (Bank 1, Sensor 1)" } },
+  // Chassis
+  { code: "C0035", cat: "C", desc: { ht: "Sansè vitès wou gòch devan", fr: "Capteur vitesse roue avant gauche", en: "Left front wheel speed sensor" } },
+  { code: "C0040", cat: "C", desc: { ht: "Sansè vitès wou dwat devan", fr: "Capteur vitesse roue avant droite", en: "Right front wheel speed sensor" } },
+  { code: "C0050", cat: "C", desc: { ht: "Sansè vitès wou dèyè", fr: "Capteur vitesse roue arrière", en: "Rear wheel speed sensor" } },
+  { code: "C0242", cat: "C", desc: { ht: "Ponp fren ABS", fr: "Pompe frein ABS", en: "ABS pump motor circuit" } },
+  { code: "C0300", cat: "C", desc: { ht: "Sansè wou dèyè dwat", fr: "Capteur roue arrière droite", en: "Rear speed sensor RH" } },
+  // Body
+  { code: "B0001", cat: "B", desc: { ht: "Sikwi airbag chofè", fr: "Circuit airbag conducteur", en: "Driver airbag circuit" } },
+  { code: "B0028", cat: "B", desc: { ht: "Sansè okipan devan", fr: "Capteur occupant avant", en: "Front passenger occupant sensor" } },
+  { code: "B1000", cat: "B", desc: { ht: "Pwoblèm ECU kò machin", fr: "Problème ECU carrosserie", en: "Body ECU malfunction" } },
+  { code: "B1200", cat: "B", desc: { ht: "Sistèm klima/AC", fr: "Système climatisation", en: "Climate control system" } },
+  // Network
+  { code: "U0100", cat: "U", desc: { ht: "Pa gen kominikasyon ak ECM", fr: "Pas de communication avec ECM", en: "Lost communication with ECM/PCM" } },
+  { code: "U0121", cat: "U", desc: { ht: "Pa gen kominikasyon ak ABS", fr: "Pas de communication avec ABS", en: "Lost communication with ABS" } },
+  { code: "U0140", cat: "U", desc: { ht: "Pa gen kominikasyon ak BCM", fr: "Pas de communication avec BCM", en: "Lost communication with BCM" } },
+  { code: "U0155", cat: "U", desc: { ht: "Pa gen kominikasyon ak tablye", fr: "Pas de communication avec tableau de bord", en: "Lost communication with instrument cluster" } },
+];
+
+const SEV_CONFIG = {
+  high: { color: "#ff2d55", bg: "rgba(255,45,85,0.08)", icon: "🔴", border: "rgba(255,45,85,0.25)", glow: "rgba(255,45,85,0.15)" },
+  medium: { color: "#ff9500", bg: "rgba(255,149,0,0.08)", icon: "🟡", border: "rgba(255,149,0,0.25)", glow: "rgba(255,149,0,0.15)" },
+  low: { color: "#30d158", bg: "rgba(48,209,88,0.08)", icon: "🟢", border: "rgba(48,209,88,0.25)", glow: "rgba(48,209,88,0.15)" },
+};
+
+const URG_CONFIG = {
+  urgent: { color: "#ff2d55", icon: "🚨" },
+  soon: { color: "#ff9500", icon: "⏰" },
+  canWait: { color: "#30d158", icon: "✅" },
+};
+
+// ══════════════════════════════════════════════════
+// LOCAL STORAGE HELPERS
+// ══════════════════════════════════════════════════
+const LS = {
+  get: (key, def) => { try { const v = localStorage.getItem('autoscan_' + key); return v ? JSON.parse(v) : def; } catch { return def; } },
+  set: (key, val) => { try { localStorage.setItem('autoscan_' + key, JSON.stringify(val)); } catch {} },
+  remove: (key) => { try { localStorage.removeItem('autoscan_' + key); } catch {} },
+};
+
+// ══════════════════════════════════════════════════
+// TOAST COMPONENT
+// ══════════════════════════════════════════════════
+function Toast({ message, onDone }) {
+  useEffect(() => {
+    const tm = setTimeout(onDone, 2500);
+    return () => clearTimeout(tm);
+  }, []);
+  if (!message) return null;
+  return <div className="toast">{message}</div>;
+}
+
+// ══════════════════════════════════════════════════
+// PDF EXPORT
+// ══════════════════════════════════════════════════
+function exportToPDF(results, carInfo, lang) {
+  const t = UI[lang];
+  const now = new Date().toLocaleString();
+  let html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
+    <title>AutoScan AI - ${t.results}</title>
+    <style>
+      body { font-family: 'Segoe UI', Arial, sans-serif; padding: 40px; color: #222; max-width: 800px; margin: 0 auto; }
+      h1 { color: #ff6600; border-bottom: 3px solid #ff6600; padding-bottom: 10px; }
+      h2 { color: #333; margin-top: 30px; }
+      .badge { display: inline-block; padding: 3px 10px; border-radius: 4px; font-size: 12px; font-weight: bold; margin-right: 6px; }
+      .high { background: #ffe0e6; color: #cc0033; }
+      .medium { background: #fff3e0; color: #cc6600; }
+      .low { background: #e8f5e9; color: #2e7d32; }
+      .card { border: 1px solid #ddd; border-radius: 12px; padding: 20px; margin: 16px 0; }
+      .step { display: flex; align-items: flex-start; gap: 10px; margin: 8px 0; }
+      .step-num { width: 28px; height: 28px; background: #ff6600; color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 13px; flex-shrink: 0; }
+      .meta { color: #666; font-size: 13px; }
+      .footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid #ddd; color: #999; font-size: 12px; text-align: center; }
+      .summary { background: #fff8f0; border: 1px solid #ffe0b2; border-radius: 10px; padding: 16px; margin: 20px 0; }
+      .warning { background: #fce4ec; border: 1px solid #ef9a9a; border-radius: 10px; padding: 16px; margin: 20px 0; color: #c62828; }
+    </style>
+  </head><body>
+    <h1>🚗 AutoScan AI — ${t.results}</h1>
+    <div class="meta">${now}${carInfo ? ` | ${carInfo}` : ''}</div>`;
+
+  if (results.safety_warning) {
+    html += `<div class="warning">🚨 ${results.safety_warning}</div>`;
+  }
+  html += `<div class="summary">📋 ${results.summary}</div>`;
+
+  results.diagnoses.forEach((d, i) => {
+    html += `<div class="card">
+      <h2>${SEV_CONFIG[d.severity]?.icon || '🟡'} ${d.problem}</h2>
+      <span class="badge ${d.severity}">${t[d.severity] || d.severity}</span>
+      <span class="badge">${URG_CONFIG[d.urgency]?.icon || '⏰'} ${t[d.urgency] || d.urgency}</span>
+      <p>${d.description || ''}</p>`;
+
+    if (d.causes?.length) {
+      html += `<h3>🔎 ${t.cause}</h3><ul>${d.causes.map(c => `<li>${c}</li>`).join('')}</ul>`;
+    }
+    html += `<h3>🔧 ${t.repair}</h3><p>${d.repair || ''}</p>`;
+
+    if (d.repair_steps?.length) {
+      html += `<h3>📋 ${t.repairSteps}</h3>`;
+      d.repair_steps.forEach((s, si) => {
+        html += `<div class="step"><div class="step-num">${si+1}</div><div>${s}</div></div>`;
+      });
+    }
+    if (d.tools_needed?.length) {
+      html += `<h3>🧰 ${t.toolsNeeded}</h3><p>${d.tools_needed.join(', ')}</p>`;
+    }
+    const metaParts = [];
+    if (d.estimated_cost) metaParts.push(`💰 ${d.estimated_cost}`);
+    if (d.difficulty) metaParts.push(`⚡ ${t.difficulty}: ${t[d.difficulty] || d.difficulty}`);
+    if (d.estimated_time) metaParts.push(`⏱️ ${d.estimated_time}`);
+    if (metaParts.length) html += `<p class="meta">${metaParts.join(' | ')}</p>`;
+
+    if (d.tips?.length) {
+      html += `<h3>💡 ${t.tips}</h3><ul>${d.tips.map(tip => `<li>${tip}</li>`).join('')}</ul>`;
+    }
+    html += `</div>`;
+  });
+
+  html += `<div class="footer">${t.disclaimer}<br>AutoScan AI v5.0 — Powered by Claude</div></body></html>`;
+
+  const blob = new Blob([html], { type: 'text/html' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `AutoScan_AI_${new Date().toISOString().slice(0,10)}.html`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+
+// ══════════════════════════════════════════════════
+// MAIN APP
+// ══════════════════════════════════════════════════
+function AutoScanAI() {
+  const screen = useResponsive();
+  const [lang, setLang] = useState(() => LS.get('lang', 'ht'));
+  const [mainTab, setMainTab] = useState("scan");
+  const [tab, setTab] = useState("obd");
+  const [obdCode, setObdCode] = useState("");
+  const [symptom, setSymptom] = useState("");
+  const [make, setMake] = useState(() => LS.get('make', 'Toyota'));
+  const [model, setModel] = useState(() => LS.get('model', 'Corolla'));
+  const [year, setYear] = useState(() => LS.get('year', '2024'));
+  const [scanning, setScanning] = useState(false);
+  const [results, setResults] = useState(null);
+  const [error, setError] = useState(false);
+  const [history, setHistory] = useState(() => LS.get('history', []));
+  const [showHistory, setShowHistory] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [expandedIdx, setExpandedIdx] = useState(null);
+  const [showCarInfo, setShowCarInfo] = useState(true);
+  const [toast, setToast] = useState("");
+  const [apiKey, setApiKey] = useState(() => LS.get('apiKey', ''));
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [apiKeyInput, setApiKeyInput] = useState("");
+  const [favorites, setFavorites] = useState(() => LS.get('favorites', []));
+  const [showSettings, setShowSettings] = useState(false);
+  const [offlineMode, setOfflineMode] = useState(() => LS.get('offlineMode', false));
+  const [diagCache, setDiagCache] = useState(() => LS.get('diagCache', {}));
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
+  const [codeSearch, setCodeSearch] = useState("");
+  const [codeCategory, setCodeCategory] = useState("all");
+  const [animatedScore, setAnimatedScore] = useState(null);
+
+  // Persist to localStorage
+  useEffect(() => { LS.set('lang', lang); }, [lang]);
+  useEffect(() => { LS.set('make', make); }, [make]);
+  useEffect(() => { LS.set('model', model); }, [model]);
+  useEffect(() => { LS.set('year', year); }, [year]);
+  useEffect(() => { LS.set('history', history); }, [history]);
+  useEffect(() => { LS.set('favorites', favorites); }, [favorites]);
+  useEffect(() => { LS.set('offlineMode', offlineMode); }, [offlineMode]);
+  useEffect(() => { LS.set('diagCache', diagCache); }, [diagCache]);
+
+  // Online/offline detection
+  useEffect(() => {
+    const on = () => setIsOnline(true);
+    const off = () => setIsOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
+  }, []);
+
+  const CAR_DATA = {
+    "Toyota": ["Corolla", "Camry", "RAV4", "Highlander", "Tacoma", "Tundra", "Prius", "4Runner", "Yaris", "Avalon", "Supra", "C-HR", "Venza", "Sequoia", "Land Cruiser", "Sienna", "GR86", "Crown", "bZ4X", "HiAce", "Hilux"],
+    "Honda": ["Civic", "Accord", "CR-V", "HR-V", "Pilot", "Passport", "Ridgeline", "Odyssey", "Fit", "Insight"],
+    "Nissan": ["Sentra", "Altima", "Maxima", "Rogue", "Murano", "Pathfinder", "Frontier", "Titan", "Versa", "Kicks", "Armada", "Leaf", "GT-R"],
+    "Hyundai": ["Elantra", "Sonata", "Tucson", "Santa Fe", "Kona", "Palisade", "Venue", "Accent", "Ioniq 5", "Ioniq 6"],
+    "Kia": ["Forte", "K5", "Sportage", "Sorento", "Telluride", "Soul", "Seltos", "Carnival", "EV6", "EV9", "Niro"],
+    "Ford": ["F-150", "F-250", "F-350", "Mustang", "Explorer", "Escape", "Bronco", "Ranger", "Edge", "Expedition", "Maverick", "Transit"],
+    "Chevrolet": ["Silverado 1500", "Silverado 2500HD", "Malibu", "Equinox", "Traverse", "Tahoe", "Suburban", "Camaro", "Corvette", "Colorado", "Blazer", "Trax", "Bolt"],
+    "GMC": ["Sierra 1500", "Sierra 2500HD", "Terrain", "Acadia", "Yukon", "Yukon XL", "Canyon", "Hummer EV"],
+    "Dodge": ["Charger", "Challenger", "Durango", "Hornet"],
+    "Jeep": ["Wrangler", "Grand Cherokee", "Cherokee", "Compass", "Renegade", "Gladiator", "Wagoneer"],
+    "RAM": ["1500", "2500", "3500", "ProMaster 1500", "ProMaster 2500", "ProMaster 3500"],
+    "BMW": ["3 Series", "5 Series", "7 Series", "X1", "X3", "X5", "X7", "M3", "M5", "i4", "iX"],
+    "Mercedes-Benz": ["C-Class", "E-Class", "S-Class", "GLA", "GLC", "GLE", "GLS", "A-Class", "AMG GT", "G-Class", "Sprinter"],
+    "Audi": ["A3", "A4", "A6", "A8", "Q3", "Q5", "Q7", "Q8", "e-tron", "TT", "R8"],
+    "Volkswagen": ["Jetta", "Passat", "Golf", "Tiguan", "Atlas", "Taos", "ID.4", "GTI"],
+    "Subaru": ["Outback", "Forester", "Crosstrek", "Impreza", "WRX", "Legacy", "Ascent", "BRZ"],
+    "Mazda": ["Mazda3", "CX-5", "CX-9", "CX-30", "CX-50", "CX-90", "MX-5 Miata"],
+    "Lexus": ["IS", "ES", "LS", "NX", "RX", "GX", "LX", "UX"],
+    "Acura": ["TLX", "MDX", "RDX", "Integra"],
+    "Tesla": ["Model 3", "Model Y", "Model S", "Model X", "Cybertruck"],
+    "Volvo": ["S60", "S90", "XC40", "XC60", "XC90", "EX30", "EX90"],
+    "Porsche": ["911", "Cayenne", "Macan", "Panamera", "Taycan"],
+    "Freightliner": ["Cascadia", "M2 106", "M2 112", "Columbia", "Business Class"],
+    "Kenworth": ["T680", "T880", "W990", "T370", "W900"],
+    "Peterbilt": ["579", "389", "567", "348", "337"],
+    "Mack": ["Anthem", "Granite", "Pinnacle", "LR"],
+    "International": ["LT Series", "HX Series", "MV Series", "LoneStar"],
+    "Volvo Trucks": ["VNL", "VNR", "VHD", "FH", "FM"],
+    "Hino": ["L6", "L7", "XL7", "XL8"],
+    "Isuzu": ["D-Max", "MU-X", "NPR", "NQR", "FTR"],
+    "Lòt / Other": ["Lòt modèl"],
+  };
+
+  const YEARS = Array.from({ length: 45 }, (_, i) => String(2025 - i));
+  const currentModels = CAR_DATA[make] || ["—"];
+
+  useEffect(() => {
+    if (CAR_DATA[make] && !CAR_DATA[make].includes(model)) {
+      setModel(CAR_DATA[make][0]);
+    }
+  }, [make]);
+
+  const t = UI[lang];
+  const langMap = { ht: "Haitian Creole", fr: "French", en: "English" };
+
+  // Progress bar animation
+  useEffect(() => {
+    let iv;
+    if (scanning) {
+      setProgress(0);
+      iv = setInterval(() => setProgress(p => p >= 90 ? (clearInterval(iv), 90) : p + Math.random() * 8), 200);
+    } else setProgress(0);
+    return () => clearInterval(iv);
+  }, [scanning]);
+
+  // Show toast helper
+  const showToast = (msg) => { setToast(msg); };
+
+  // API Key save
+  const saveApiKey = () => {
+    if (apiKeyInput.trim()) {
+      setApiKey(apiKeyInput.trim());
+      LS.set('apiKey', apiKeyInput.trim());
+      setShowApiKey(false);
+      setApiKeyInput("");
+      showToast("✅ API key saved!");
+    }
+  };
+
+  const removeApiKey = () => {
+    setApiKey('');
+    LS.remove('apiKey');
+    showToast("🔑 API key removed");
+  };
+
+  // Favorites
+  const isFavorite = (input) => favorites.some(f => f.input === input);
+
+  const toggleFavorite = (input, tabType, resultData) => {
+    if (isFavorite(input)) {
+      setFavorites(prev => prev.filter(f => f.input !== input));
+      showToast(t.favoriteRemoved);
+    } else {
+      setFavorites(prev => [{
+        input, tab: tabType, timestamp: new Date().toISOString(),
+        car: `${year} ${make} ${model}`,
+        result: resultData,
+      }, ...prev].slice(0, 50));
+      showToast(t.favoriteAdded);
+    }
+  };
+
+  // Filter codes
+  const filteredCodes = useMemo(() => {
+    return COMMON_CODES.filter(c => {
+      const matchCat = codeCategory === "all" || c.cat === codeCategory;
+      const matchSearch = !codeSearch || c.code.toLowerCase().includes(codeSearch.toLowerCase()) || c.desc[lang].toLowerCase().includes(codeSearch.toLowerCase());
+      return matchCat && matchSearch;
+    });
+  }, [codeSearch, codeCategory, lang]);
+
+  // Stats
+  const stats = useMemo(() => {
+    const total = history.length;
+    const codeCounts = {};
+    history.forEach(h => {
+      if (h.tab === 'obd' && h.input) {
+        codeCounts[h.input] = (codeCounts[h.input] || 0) + 1;
+      }
+    });
+    const topCodes = Object.entries(codeCounts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    return { total, topCodes, cacheSize: Object.keys(diagCache).length };
+  }, [history, diagCache]);
+
+  // CORS proxy for Anthropic API
+  const callAPI = async (userInput) => {
+    // Check cache first
+    const cacheKey = `${userInput}_${lang}`;
+    if (diagCache[cacheKey]) {
+      return diagCache[cacheKey];
+    }
+
+    if (!isOnline && offlineMode) {
+      throw new Error("offline");
+    }
+
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true",
+      },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 2048,
+        messages: [{
+          role: "user",
+          content: `You are an expert car mechanic and diagnostic specialist. Diagnose this: ${userInput}
+
+IMPORTANT: You MUST include detailed "repair_steps" with at least 4 steps explaining exactly how to fix the problem step by step. Be thorough and specific.
+
+Reply in ${langMap[lang]}. Reply ONLY with valid JSON, no markdown, no other text:
+{
+"diagnoses": [
+{
+"problem": "title",
+"description": "what is wrong in detail",
+"causes": ["cause 1", "cause 2", "cause 3"],
+"severity": "high|medium|low",
+"urgency": "urgent|soon|canWait",
+"repair": "how to fix summary",
+"repair_steps": ["Step 1: detailed step", "Step 2: detailed step", "Step 3: detailed step", "Step 4: detailed step"],
+"tools_needed": ["tool 1", "tool 2"],
+"estimated_cost": "$100-$300",
+"difficulty": "easy|medium|hard",
+"estimated_time": "2 hours",
+"tips": ["tip 1", "tip 2"]
+}
+],
+"summary": "overall assessment",
+"safety_warning": null or "warning text"
+}`
+        }],
+      }),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      console.error("API status:", res.status, errBody);
+      if (res.status === 401) throw new Error("invalid_key");
+      throw new Error("API " + res.status);
+    }
+
+    const data = await res.json();
+    if (!data.content || !data.content.length) throw new Error("Empty response");
+
+    let text = "";
+    for (const block of data.content) {
+      if (block.type === "text" && block.text) text += block.text;
+    }
+
+    // Parse JSON
+    let clean = text.trim();
+    clean = clean.replace(/```json\s*/gi, "").replace(/```\s*/g, "").trim();
+    const firstBrace = clean.indexOf("{");
+    const lastBrace = clean.lastIndexOf("}");
+    if (firstBrace === -1 || lastBrace === -1) throw new Error("No JSON found");
+    clean = clean.substring(firstBrace, lastBrace + 1);
+    clean = clean.replace(/,(\s*[}\]])/g, "$1");
+
+    let parsed;
+    try {
+      parsed = JSON.parse(clean);
+    } catch (e1) {
+      // Fallback extraction
+      const probMatch = clean.match(/"problem"\s*:\s*"([^"]+)"/);
+      const descMatch = clean.match(/"description"\s*:\s*"([^"]+)"/);
+      const repairMatch = clean.match(/"repair"\s*:\s*"([^"]+)"/);
+      const summaryMatch = clean.match(/"summary"\s*:\s*"([^"]+)"/);
+      if (probMatch && descMatch) {
+        parsed = {
+          diagnoses: [{ problem: probMatch[1], description: descMatch[1], causes: [], severity: "medium", urgency: "soon", repair: repairMatch?.[1] || "", repair_steps: [], tools_needed: [], estimated_cost: "", difficulty: "medium", estimated_time: "", tips: [] }],
+          summary: summaryMatch?.[1] || probMatch[1],
+          safety_warning: null,
+        };
+      } else throw new Error("Invalid JSON");
+    }
+
+    if (!parsed.diagnoses) {
+      if (parsed.diagnosis) parsed.diagnoses = Array.isArray(parsed.diagnosis) ? parsed.diagnosis : [parsed.diagnosis];
+      else throw new Error("No diagnoses found");
+    }
+
+    // Cache the result
+    const newCache = { ...diagCache, [cacheKey]: parsed };
+    setDiagCache(newCache);
+
+    return parsed;
+  };
+
+  const runDiagnosis = async (inputOverride, tabOverride) => {
+    const currentTab = tabOverride || tab;
+    const input = inputOverride || (currentTab === "obd" ? obdCode.trim() : symptom.trim());
+    if (!input) return;
+
+    if (!apiKey) {
+      setShowApiKey(true);
+      return;
+    }
+
+    setScanning(true);
+    setResults(null);
+    setError(false);
+    setExpandedIdx(null);
+    setMainTab("scan");
+
+    const carInfo = (make || model || year) ? ` for a ${year} ${make} ${model}` : "";
+    const userInput = currentTab === "obd"
+      ? `OBD2 code: ${input}${carInfo}`
+      : `Symptom: ${input}${carInfo}`;
+
+    try {
+      const parsed = await callAPI(userInput);
+      setResults(parsed);
+      setExpandedIdx(0);
+      setHistory(prev => [{
+        input, tab: currentTab, timestamp: new Date().toLocaleString(),
+        count: parsed.diagnoses.length,
+        car: `${year} ${make} ${model}`,
+        severity: parsed.diagnoses[0]?.severity || 'medium',
+      }, ...prev].slice(0, 50));
+      setProgress(100);
+    } catch (err) {
+      console.error("AutoScan error:", err);
+      if (err.message === "invalid_key") {
+        setError("invalid_key");
+        setShowApiKey(true);
+      } else if (err.message === "offline") {
+        setError("offline");
+      } else {
+        setError(err.message || true);
+      }
+    }
+    setTimeout(() => setScanning(false), 300);
+  };
+
+  const clearAll = () => {
+    setObdCode(""); setSymptom(""); setResults(null); setError(false); setExpandedIdx(null);
+  };
+
+  // ────────────────────────────────────────────────
+  // RENDER
+  // ────────────────────────────────────────────────
+  return (
+    <div style={{
+      minHeight: "100vh",
+      background: "#0c0c14",
+      color: "#d0d8e8",
+      fontFamily: "'DM Sans', sans-serif",
+      position: "relative",
+      overflow: "hidden",
+    }}>
+      <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700;800;900&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+      {/* Toast */}
+      {toast && <Toast message={toast} onDone={() => setToast("")} />}
+
+      {/* BG elements */}
+      <div style={{ position: "fixed", inset: 0, pointerEvents: "none", background: "radial-gradient(ellipse at 20% 0%, rgba(255,149,0,0.04) 0%, transparent 50%), radial-gradient(ellipse at 80% 100%, rgba(255,45,85,0.03) 0%, transparent 50%)" }} />
+      <div style={{
+        position: "fixed", top: 0, left: 0, right: 0, height: 3,
+        background: "linear-gradient(90deg, #ff9500, #ff2d55, #ff9500)",
+        opacity: 0.7,
+      }} />
+
+      {/* Animated background orbs */}
+      <div style={{ position: "fixed", top: "20%", left: "10%", width: 200, height: 200, borderRadius: "50%", background: "radial-gradient(circle, rgba(255,149,0,0.03) 0%, transparent 70%)", animation: "rotateGlow 20s linear infinite", pointerEvents: "none" }} />
+      <div style={{ position: "fixed", bottom: "20%", right: "10%", width: 300, height: 300, borderRadius: "50%", background: "radial-gradient(circle, rgba(255,45,85,0.02) 0%, transparent 70%)", animation: "rotateGlow 25s linear infinite reverse", pointerEvents: "none" }} />
+
+      <div style={{ position: "relative", zIndex: 1, maxWidth: screen.isDesktop ? 800 : screen.isTablet ? 700 : 640, margin: "0 auto", padding: screen.isPhone ? "12px 14px 30px" : "24px 32px 40px" }}>
+
+        {/* Top Bar: Lang + Online/Offline + Settings */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: screen.isPhone ? 16 : 24 }}>
+          {/* Lang */}
+          <div style={{ display: "flex", gap: screen.isPhone ? 4 : 8 }}>
+            {Object.entries(UI).map(([k, v]) => (
+              <button key={k} onClick={() => setLang(k)} style={{
+                background: lang === k ? "rgba(255,149,0,0.12)" : "transparent",
+                border: lang === k ? "1px solid rgba(255,149,0,0.4)" : "1px solid rgba(255,255,255,0.04)",
+                color: lang === k ? "#ff9500" : "#2a2f3a",
+                padding: screen.isPhone ? "6px 10px" : "8px 16px", borderRadius: 8, cursor: "pointer",
+                fontSize: screen.isPhone ? 12 : 14, fontFamily: "DM Sans", fontWeight: 500, transition: "all 0.3s",
+              }}>{v.flag} {screen.isPhone ? "" : v.name}</button>
+            ))}
+          </div>
+
+          {/* Right: status + settings */}
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {/* Online status */}
+            <div style={{
+              display: "flex", alignItems: "center", gap: 4,
+              padding: "4px 10px", borderRadius: 20,
+              background: isOnline ? "rgba(48,209,88,0.08)" : "rgba(255,45,85,0.08)",
+              border: `1px solid ${isOnline ? "rgba(48,209,88,0.2)" : "rgba(255,45,85,0.2)"}`,
+            }}>
+              <div style={{
+                width: 6, height: 6, borderRadius: "50%",
+                background: isOnline ? "#30d158" : "#ff2d55",
+                boxShadow: `0 0 6px ${isOnline ? "#30d158" : "#ff2d55"}`,
+              }} />
+              <span style={{ fontSize: 10, color: isOnline ? "#30d158" : "#ff2d55", fontWeight: 600 }}>
+                {isOnline ? t.online : t.offline}
+              </span>
+            </div>
+
+            {/* API Key button */}
+            <button onClick={() => setShowApiKey(!showApiKey)} style={{
+              background: apiKey ? "rgba(48,209,88,0.1)" : "rgba(255,149,0,0.1)",
+              border: `1px solid ${apiKey ? "rgba(48,209,88,0.25)" : "rgba(255,149,0,0.25)"}`,
+              borderRadius: 8, padding: "6px 10px", cursor: "pointer",
+              color: apiKey ? "#30d158" : "#ff9500", fontSize: 14,
+              transition: "all 0.3s",
+            }}>🔑</button>
+
+            {/* Settings */}
+            <button onClick={() => setShowSettings(!showSettings)} style={{
+              background: "rgba(255,255,255,0.03)",
+              border: "1px solid rgba(255,255,255,0.06)",
+              borderRadius: 8, padding: "6px 10px", cursor: "pointer",
+              color: "#3a3f4b", fontSize: 14, transition: "all 0.3s",
+            }}>⚙️</button>
+          </div>
+        </div>
+
+        {/* API Key Panel */}
+        {showApiKey && (
+          <div className="fade-in-up" style={{
+            background: "rgba(255,255,255,0.03)",
+            border: "1px solid rgba(255,149,0,0.2)",
+            borderRadius: 14, padding: screen.isPhone ? 16 : 20,
+            marginBottom: 16, backdropFilter: "blur(10px)",
+          }}>
+            <div style={{ fontSize: 15, fontWeight: 700, color: "#ff9500", marginBottom: 8 }}>{t.apiKeyTitle}</div>
+            <p style={{ fontSize: 11, color: "#4a5060", marginBottom: 12, lineHeight: 1.6 }}>
+              {t.apiKeyRequired}<br/>
+              <a href="https://console.anthropic.com" target="_blank" rel="noopener" style={{ color: "#ff9500", textDecoration: "none" }}>
+                → {t.apiKeyGet}
+              </a>
+            </p>
+            {apiKey ? (
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{
+                  flex: 1, background: "rgba(48,209,88,0.08)", border: "1px solid rgba(48,209,88,0.2)",
+                  borderRadius: 8, padding: "10px 14px", fontSize: 13, color: "#30d158",
+                  fontFamily: "DM Mono",
+                }}>✅ {apiKey.slice(0, 12)}...{apiKey.slice(-4)}</div>
+                <button onClick={removeApiKey} style={{
+                  background: "rgba(255,45,85,0.1)", border: "1px solid rgba(255,45,85,0.25)",
+                  borderRadius: 8, padding: "10px 14px", cursor: "pointer",
+                  color: "#ff2d55", fontSize: 12, fontWeight: 600, fontFamily: "DM Sans",
+                }}>{t.apiKeyRemove}</button>
+              </div>
+            ) : (
+              <div style={{ display: "flex", gap: 8 }}>
+                <input
+                  value={apiKeyInput}
+                  onChange={e => setApiKeyInput(e.target.value)}
+                  placeholder={t.apiKeyPlaceholder}
+                  type="password"
+                  style={{
+                    flex: 1, background: "#0d0d18", border: "1px solid rgba(255,149,0,0.15)",
+                    borderRadius: 8, padding: "10px 14px", color: "#d0d8e8",
+                    fontSize: 13, fontFamily: "DM Mono", outline: "none",
+                  }}
+                  onKeyDown={e => e.key === 'Enter' && saveApiKey()}
+                />
+                <button onClick={saveApiKey} style={{
+                  background: "linear-gradient(135deg, rgba(255,149,0,0.2), rgba(255,45,85,0.2))",
+                  border: "1px solid rgba(255,149,0,0.35)", borderRadius: 8,
+                  padding: "10px 18px", cursor: "pointer",
+                  color: "#ff9500", fontSize: 13, fontWeight: 700, fontFamily: "DM Sans",
+                }}>{t.apiKeySave}</button>
+              </div>
+            )}
+            <div style={{ fontSize: 10, color: "#2a2f3a", marginTop: 8 }}>🔒 {t.apiKeyHint}</div>
+          </div>
+        )}
+
+        {/* Settings Panel */}
+        {showSettings && (
+          <div className="fade-in-up" style={{
+            background: "rgba(255,255,255,0.03)",
+            border: "1px solid rgba(255,255,255,0.08)",
+            borderRadius: 14, padding: 16, marginBottom: 16,
+          }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: "#d0d8e8", marginBottom: 12 }}>{t.settings}</div>
+
+            {/* Offline mode toggle */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0" }}>
+              <div>
+                <div style={{ fontSize: 13, color: "#d0d8e8" }}>📡 {t.offlineMode}</div>
+                <div style={{ fontSize: 10, color: "#3a3f4b" }}>{t.offlineHint}</div>
+              </div>
+              <button onClick={() => setOfflineMode(!offlineMode)} style={{
+                width: 48, height: 26, borderRadius: 13, cursor: "pointer",
+                background: offlineMode ? "rgba(255,149,0,0.3)" : "rgba(255,255,255,0.08)",
+                border: `1px solid ${offlineMode ? "rgba(255,149,0,0.5)" : "rgba(255,255,255,0.1)"}`,
+                position: "relative", transition: "all 0.3s",
+              }}>
+                <div style={{
+                  width: 20, height: 20, borderRadius: "50%",
+                  background: offlineMode ? "#ff9500" : "#3a3f4b",
+                  position: "absolute", top: 2, left: offlineMode ? 25 : 2,
+                  transition: "all 0.3s", boxShadow: offlineMode ? "0 0 8px rgba(255,149,0,0.5)" : "none",
+                }} />
+              </button>
+            </div>
+
+            {/* Cache info */}
+            <div style={{
+              marginTop: 8, padding: "8px 12px", borderRadius: 8,
+              background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)",
+              fontSize: 11, color: "#4a5060",
+            }}>
+              💾 {t.cachedResults}: {Object.keys(diagCache).length}
+            </div>
+          </div>
+        )}
+
+        {/* Header */}
+        <div style={{ textAlign: "center", marginBottom: screen.isPhone ? 24 : 32 }}>
+          <div className="glow" style={{
+            display: "inline-flex", alignItems: "center", justifyContent: "center",
+            width: screen.isPhone ? 60 : 76, height: screen.isPhone ? 60 : 76, borderRadius: screen.isPhone ? 16 : 20,
+            background: "linear-gradient(135deg, rgba(255,149,0,0.15), rgba(255,45,85,0.15))",
+            border: "1px solid rgba(255,149,0,0.2)",
+            fontSize: screen.isPhone ? 30 : 38, marginBottom: screen.isPhone ? 10 : 14,
+          }}>🚗</div>
+          <h1 style={{
+            fontSize: screen.isPhone ? 28 : screen.isTablet ? 38 : 42, fontWeight: 900, margin: 0,
+            background: "linear-gradient(135deg, #ff9500, #ff2d55)",
+            WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
+            letterSpacing: -0.5,
+          }}>{t.title}</h1>
+          <p style={{ color: "#3a3f4b", fontSize: screen.isPhone ? 12 : 15, margin: "4px 0 0", fontWeight: 300 }}>
+            {t.subtitle} <span style={{ opacity: 0.5 }}>• {t.version}</span>
+          </p>
+        </div>
+
+        {/* Main Navigation Tabs */}
+        <div style={{
+          display: "flex", gap: 3, marginBottom: 16,
+          background: "rgba(255,255,255,0.02)", borderRadius: 10, padding: 3,
+          border: "1px solid rgba(255,255,255,0.04)",
+        }}>
+          {[
+            { key: "scan", icon: "🔍", label: screen.isPhone ? "Scan" : "Scan" },
+            { key: "favorites", icon: "⭐", label: screen.isPhone ? `${favorites.length}` : `${t.tabFavorites} (${favorites.length})` },
+            { key: "stats", icon: "📊", label: screen.isPhone ? "Stats" : t.tabStats },
+          ].map(tb => (
+            <button key={tb.key} onClick={() => setMainTab(tb.key)} style={{
+              flex: 1, padding: screen.isPhone ? "10px 6px" : "12px",
+              background: mainTab === tb.key ? "rgba(255,149,0,0.1)" : "transparent",
+              border: mainTab === tb.key ? "1px solid rgba(255,149,0,0.2)" : "1px solid transparent",
+              borderRadius: 8, cursor: "pointer",
+              color: mainTab === tb.key ? "#ff9500" : "#2a2f3a",
+              fontSize: screen.isPhone ? 13 : 15, fontWeight: 600, fontFamily: "DM Sans",
+              transition: "all 0.3s",
+            }}>{tb.icon} {tb.label}</button>
+          ))}
+        </div>
+
+        {/* ═══════════ SCAN TAB ═══════════ */}
+        {mainTab === "scan" && (
+          <div className="fade-in">
+            {/* Scan Type Tabs */}
+            <div style={{
+              display: "flex", gap: 4, marginBottom: 14,
+              background: "rgba(255,255,255,0.02)",
+              borderRadius: 10, padding: 4,
+              border: "1px solid rgba(255,255,255,0.04)",
+            }}>
+              {[
+                { key: "obd", label: t.tabObd, icon: "📟" },
+                { key: "symptom", label: t.tabSymptom, icon: "🔧" },
+              ].map(tb => (
+                <button key={tb.key} onClick={() => { setTab(tb.key); setResults(null); setError(false); }} style={{
+                  flex: 1, padding: screen.isPhone ? "11px" : "13px",
+                  background: tab === tb.key ? "rgba(255,149,0,0.1)" : "transparent",
+                  border: tab === tb.key ? "1px solid rgba(255,149,0,0.22)" : "1px solid transparent",
+                  borderRadius: 8, cursor: "pointer",
+                  color: tab === tb.key ? "#ff9500" : "#2a2f3a",
+                  fontSize: screen.isPhone ? 13 : 15, fontWeight: 600, fontFamily: "DM Sans",
+                  transition: "all 0.3s",
+                }}>{tb.icon} {tb.label}</button>
+              ))}
+            </div>
+
+            {/* Input Area */}
+            <div style={{
+              background: "rgba(255,255,255,0.02)",
+              border: "1px solid rgba(255,255,255,0.06)",
+              borderRadius: 14, overflow: "hidden", marginBottom: 14,
+              transition: "border-color 0.3s",
+            }}>
+              {tab === "obd" ? (
+                <div>
+                  <input
+                    value={obdCode}
+                    onChange={e => setObdCode(e.target.value.toUpperCase())}
+                    placeholder={t.obdPlaceholder}
+                    onKeyDown={e => e.key === 'Enter' && runDiagnosis()}
+                    style={{
+                      width: "100%", background: "transparent", border: "none", outline: "none",
+                      color: "#ff9500", fontSize: screen.isPhone ? 20 : 26, fontWeight: 700, fontFamily: "DM Mono",
+                      padding: screen.isPhone ? "16px 16px 6px" : "20px 20px 8px", letterSpacing: 2, boxSizing: "border-box",
+                    }}
+                  />
+                  <div style={{ padding: "0 16px 12px", fontSize: 11, color: "#2a2f3a" }}>{t.obdHint}</div>
+
+                  {/* Code Search & Filter */}
+                  <div style={{
+                    padding: "8px 16px",
+                    borderTop: "1px solid rgba(255,255,255,0.04)",
+                  }}>
+                    <div style={{ display: "flex", gap: 6, marginBottom: 8, flexWrap: "wrap", alignItems: "center" }}>
+                      <input
+                        value={codeSearch}
+                        onChange={e => setCodeSearch(e.target.value)}
+                        placeholder={t.searchCodes}
+                        style={{
+                          flex: 1, minWidth: 120, background: "rgba(0,0,0,0.2)",
+                          border: "1px solid rgba(255,255,255,0.06)", borderRadius: 6,
+                          padding: "6px 10px", color: "#8090a5", fontSize: 11,
+                          fontFamily: "DM Sans", outline: "none",
+                        }}
+                      />
+                      {["all", "P", "C", "B", "U"].map(cat => (
+                        <button key={cat} onClick={() => setCodeCategory(cat)} style={{
+                          background: codeCategory === cat ? "rgba(255,149,0,0.12)" : "rgba(255,255,255,0.02)",
+                          border: `1px solid ${codeCategory === cat ? "rgba(255,149,0,0.3)" : "rgba(255,255,255,0.05)"}`,
+                          borderRadius: 5, padding: "4px 8px", cursor: "pointer",
+                          color: codeCategory === cat ? "#ff9500" : "#3a3f4b",
+                          fontSize: 10, fontWeight: 700, fontFamily: "DM Mono",
+                        }}>{cat === "all" ? t.allCategories : cat}</button>
+                      ))}
+                    </div>
+
+                    {/* Category label */}
+                    {codeCategory !== "all" && t.codeCategories[codeCategory] && (
+                      <div style={{ fontSize: 10, color: "#ff9500", marginBottom: 6, fontWeight: 500 }}>
+                        {t.codeCategories[codeCategory]}
+                      </div>
+                    )}
+
+                    <div style={{
+                      fontSize: 10, color: "#3a3f4b", marginBottom: 6, fontWeight: 600,
+                      textTransform: "uppercase", letterSpacing: 1,
+                    }}>
+                      {t.commonCodes} ({filteredCodes.length})
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 5, maxHeight: 150, overflowY: "auto" }}>
+                      {filteredCodes.map(c => (
+                        <button key={c.code} onClick={() => setObdCode(c.code)} style={{
+                          background: obdCode === c.code ? "rgba(255,149,0,0.15)" : "rgba(255,255,255,0.02)",
+                          border: `1px solid ${obdCode === c.code ? "rgba(255,149,0,0.35)" : "rgba(255,255,255,0.05)"}`,
+                          borderRadius: 6, padding: "4px 8px", cursor: "pointer",
+                          color: obdCode === c.code ? "#ff9500" : "#4a5060",
+                          fontSize: 10, fontFamily: "DM Mono", transition: "all 0.2s",
+                          display: "flex", alignItems: "center", gap: 4,
+                        }}>
+                          <span style={{
+                            width: 6, height: 6, borderRadius: "50%",
+                            background: c.cat === "P" ? "#ff9500" : c.cat === "C" ? "#00d4ff" : c.cat === "B" ? "#bf5af2" : "#30d158",
+                          }} />
+                          <span style={{ fontWeight: 700 }}>{c.code}</span>
+                          <span style={{ fontFamily: "DM Sans", fontSize: 9, opacity: 0.7 }}>{c.desc[lang]}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <textarea
+                    value={symptom}
+                    onChange={e => setSymptom(e.target.value)}
+                    placeholder={t.symptomPlaceholder}
+                    rows={4}
+                    style={{
+                      width: "100%", background: "transparent", border: "none", outline: "none",
+                      color: "#d0d8e8", fontSize: 14, fontFamily: "DM Sans",
+                      padding: "14px 16px 6px", resize: "vertical", lineHeight: 1.7, boxSizing: "border-box",
+                    }}
+                  />
+                  <div style={{ padding: "0 16px 12px", fontSize: 11, color: "#2a2f3a" }}>{t.symptomHint}</div>
+                </div>
+              )}
+            </div>
+
+            {/* Car Info Toggle */}
+            <button
+              onClick={() => setShowCarInfo(!showCarInfo)}
+              style={{
+                width: "100%", background: "rgba(255,255,255,0.02)",
+                border: "1px solid rgba(255,255,255,0.05)",
+                borderRadius: 10, padding: "10px 14px", cursor: "pointer",
+                color: "#3a3f4b", fontSize: 12, fontFamily: "DM Sans",
+                display: "flex", justifyContent: "space-between", alignItems: "center",
+                marginBottom: 14, transition: "all 0.3s",
+              }}
+            >
+              <span>🚘 {t.carInfo}</span>
+              <span style={{ transition: "transform 0.3s", transform: showCarInfo ? "rotate(180deg)" : "none" }}>▼</span>
+            </button>
+
+            {showCarInfo && (
+              <div className="fade-in" style={{
+                display: "grid", gridTemplateColumns: screen.isPhone ? "1fr" : "1fr 1fr 1fr", gap: screen.isPhone ? 8 : 10,
+                marginBottom: 14,
+              }}>
+                {[
+                  { val: make, set: setMake, label: t.make, options: Object.keys(CAR_DATA) },
+                  { val: model, set: setModel, label: t.model, options: currentModels },
+                  { val: year, set: setYear, label: t.year, options: YEARS },
+                ].map((f, i) => (
+                  <div key={i}>
+                    <label style={{ fontSize: screen.isPhone ? 11 : 12, color: "#3a3f4b", display: "block", marginBottom: 4, fontWeight: 600 }}>{f.label}</label>
+                    <select
+                      value={f.val}
+                      onChange={e => f.set(e.target.value)}
+                      style={{
+                        width: "100%", background: "#0d0d18",
+                        border: "1px solid rgba(255,255,255,0.06)",
+                        borderRadius: 8, padding: screen.isPhone ? "10px 8px" : "12px 10px",
+                        color: "#d0d8e8", fontSize: screen.isPhone ? 13 : 14, fontFamily: "DM Sans",
+                        outline: "none", boxSizing: "border-box", cursor: "pointer", appearance: "auto",
+                      }}
+                    >
+                      {f.options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                    </select>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Action Buttons */}
+            <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+              <button
+                onClick={() => runDiagnosis()}
+                disabled={scanning || !(tab === "obd" ? obdCode.trim() : symptom.trim())}
+                style={{
+                  flex: 1, padding: screen.isPhone ? "15px" : "17px",
+                  background: scanning ? "rgba(255,149,0,0.08)" :
+                    !(tab === "obd" ? obdCode.trim() : symptom.trim()) ? "rgba(255,255,255,0.02)" :
+                      "linear-gradient(135deg, rgba(255,149,0,0.15), rgba(255,45,85,0.15))",
+                  border: `1px solid ${scanning ? "rgba(255,149,0,0.2)" : "rgba(255,149,0,0.3)"}`,
+                  borderRadius: 10, cursor: scanning ? "default" : "pointer",
+                  color: !(tab === "obd" ? obdCode.trim() : symptom.trim()) ? "#2a2f3a" : scanning ? "#ff9500" : "#ffb347",
+                  fontSize: screen.isPhone ? 15 : 17, fontWeight: 700, fontFamily: "DM Sans",
+                  transition: "all 0.3s", position: "relative", overflow: "hidden",
+                  boxShadow: (tab === "obd" ? obdCode.trim() : symptom.trim()) && !scanning ? "0 0 20px rgba(255,149,0,0.08)" : "none",
+                }}
+              >
+                {scanning ? t.scanning : t.scan}
+                {scanning && (
+                  <div style={{
+                    position: "absolute", bottom: 0, left: 0, height: 3,
+                    width: `${progress}%`,
+                    background: "linear-gradient(90deg, #ff9500, #ff2d55)",
+                    transition: "width 0.25s", borderRadius: 3,
+                  }} />
+                )}
+              </button>
+
+              {(obdCode || symptom) && (
+                <button onClick={clearAll} style={{
+                  background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)",
+                  borderRadius: 10, padding: "14px 16px", cursor: "pointer",
+                  color: "#3a3f4b", fontSize: 13, fontFamily: "DM Sans", transition: "all 0.3s",
+                }}>{t.clear}</button>
+              )}
+            </div>
+
+            {/* History Button */}
+            {history.length > 0 && (
+              <div>
+                <button onClick={() => setShowHistory(!showHistory)} style={{
+                  width: "100%", background: "transparent", border: "none",
+                  color: "#2a2f3a", fontSize: 11, cursor: "pointer",
+                  padding: "8px 0", fontFamily: "DM Sans",
+                }}>📋 {t.history} ({history.length}) {showHistory ? "▲" : "▼"}</button>
+
+                {showHistory && (
+                  <div className="fade-in" style={{
+                    background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)",
+                    borderRadius: 10, padding: 10, marginBottom: 14,
+                  }}>
+                    {history.map((h, i) => (
+                      <div key={i} style={{
+                        padding: "8px 10px", background: "rgba(0,0,0,0.15)", borderRadius: 8,
+                        marginBottom: 4, display: "flex", justifyContent: "space-between", alignItems: "center",
+                        fontSize: 11, color: "#4a5060", transition: "all 0.2s",
+                      }}>
+                        <div style={{ flex: 1 }}>
+                          <span>{h.tab === "obd" ? "📟" : "🔧"} </span>
+                          <span style={{ fontWeight: 600, color: "#8090a5" }}>{h.input.slice(0, 25)}{h.input.length > 25 ? "..." : ""}</span>
+                          {h.car && <span style={{ marginLeft: 6, fontSize: 10, opacity: 0.6 }}>({h.car})</span>}
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          {h.severity && (
+                            <span style={{
+                              width: 8, height: 8, borderRadius: "50%",
+                              background: h.severity === 'high' ? '#ff2d55' : h.severity === 'medium' ? '#ff9500' : '#30d158',
+                            }} />
+                          )}
+                          <span style={{ fontSize: 10, opacity: 0.5 }}>{h.timestamp}</span>
+                          <button onClick={(e) => { e.stopPropagation(); runDiagnosis(h.input, h.tab); }} style={{
+                            background: "rgba(255,149,0,0.1)", border: "1px solid rgba(255,149,0,0.2)",
+                            borderRadius: 5, padding: "2px 6px", cursor: "pointer",
+                            color: "#ff9500", fontSize: 9, fontWeight: 600,
+                          }}>↻</button>
+                        </div>
+                      </div>
+                    ))}
+                    <button onClick={() => { setHistory([]); showToast(t.clearHistoryConfirm); }} style={{
+                      width: "100%", background: "rgba(255,45,85,0.06)", border: "1px solid rgba(255,45,85,0.15)",
+                      borderRadius: 6, padding: "8px", cursor: "pointer",
+                      color: "#ff2d55", fontSize: 11, fontWeight: 600, fontFamily: "DM Sans",
+                      marginTop: 4,
+                    }}>{t.clearHistory}</button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Scanning Animation */}
+            {scanning && (
+              <div className="shimmer-bg" style={{
+                marginTop: 16, padding: 20, borderRadius: 14, textAlign: "center",
+                border: "1px solid rgba(255,149,0,0.15)",
+              }}>
+                <div style={{ fontSize: 40, marginBottom: 8, animation: "pulse 1.5s ease-in-out infinite" }}>🔍</div>
+                <div style={{ color: "#ff9500", fontSize: 14, fontWeight: 600, marginBottom: 8 }}>{t.scanning}</div>
+                <div style={{
+                  width: "100%", height: 4, background: "rgba(255,255,255,0.05)",
+                  borderRadius: 4, overflow: "hidden",
+                }}>
+                  <div style={{
+                    width: `${progress}%`, height: "100%",
+                    background: "linear-gradient(90deg, #ff9500, #ff2d55)",
+                    borderRadius: 4, transition: "width 0.3s",
+                  }} />
+                </div>
+                <div style={{ fontSize: 11, color: "#3a3f4b", marginTop: 6 }}>{Math.round(progress)}%</div>
+              </div>
+            )}
+
+            {/* Error */}
+            {error && (
+              <div className="fade-in-up" style={{
+                marginTop: 16, background: "rgba(255,45,85,0.08)",
+                border: "1px solid rgba(255,45,85,0.2)", borderRadius: 12,
+                padding: "14px 16px", color: "#ff2d55", fontSize: 13,
+              }}>
+                ⚠️ {error === "invalid_key" ? t.apiKeyRequired : error === "offline" ? t.offline : t.errorMsg}
+                {typeof error === "string" && error !== "invalid_key" && error !== "offline" && (
+                  <div style={{ marginTop: 6, fontSize: 11, color: "#994455", fontFamily: "DM Mono" }}>({error})</div>
+                )}
+              </div>
+            )}
+
+            {/* Results */}
+            {results && !scanning && (
+              <div style={{ marginTop: 16 }}>
+                {/* Action bar */}
+                <div style={{ display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
+                  <button onClick={() => {
+                    const carInfo = `${year} ${make} ${model}`;
+                    exportToPDF(results, carInfo, lang);
+                    showToast(t.exportSuccess);
+                  }} style={{
+                    background: "rgba(0,212,255,0.08)", border: "1px solid rgba(0,212,255,0.2)",
+                    borderRadius: 8, padding: "8px 14px", cursor: "pointer",
+                    color: "#00d4ff", fontSize: 12, fontWeight: 600, fontFamily: "DM Sans",
+                    transition: "all 0.3s",
+                  }}>{t.exportPdf}</button>
+                  <button onClick={() => {
+                    const input = tab === "obd" ? obdCode.trim() : symptom.trim();
+                    toggleFavorite(input, tab, results);
+                  }} style={{
+                    background: isFavorite(tab === "obd" ? obdCode.trim() : symptom.trim()) ? "rgba(255,204,0,0.12)" : "rgba(255,204,0,0.06)",
+                    border: `1px solid ${isFavorite(tab === "obd" ? obdCode.trim() : symptom.trim()) ? "rgba(255,204,0,0.35)" : "rgba(255,204,0,0.15)"}`,
+                    borderRadius: 8, padding: "8px 14px", cursor: "pointer",
+                    color: "#ffcc00", fontSize: 12, fontWeight: 600, fontFamily: "DM Sans",
+                    transition: "all 0.3s",
+                  }}>
+                    {isFavorite(tab === "obd" ? obdCode.trim() : symptom.trim()) ? t.removeFavorite : t.addFavorite}
+                  </button>
+                </div>
+
+                {/* Safety Warning */}
+                {results.safety_warning && (
+                  <div className="fade-in-up" style={{
+                    background: "rgba(255,45,85,0.08)",
+                    border: "1px solid rgba(255,45,85,0.25)",
+                    borderRadius: 12, padding: "14px 16px", marginBottom: 14,
+                    display: "flex", alignItems: "flex-start", gap: 10,
+                    animation: "borderGlow 2s ease-in-out infinite",
+                  }}>
+                    <span style={{ fontSize: 22, flexShrink: 0 }}>🚨</span>
+                    <div>
+                      <div style={{ color: "#ff2d55", fontSize: 12, fontWeight: 800, marginBottom: 4, textTransform: "uppercase", letterSpacing: 1 }}>
+                        {t.urgency}
+                      </div>
+                      <div style={{ color: "#d0d8e8", fontSize: 13, lineHeight: 1.6 }}>{results.safety_warning}</div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Summary */}
+                <div className="fade-in-up" style={{
+                  background: "rgba(255,149,0,0.04)",
+                  border: "1px solid rgba(255,149,0,0.1)",
+                  borderRadius: 12, padding: "14px 16px", marginBottom: 14,
+                  fontSize: 13, lineHeight: 1.7, color: "#8090a5", fontWeight: 300,
+                }}>📋 {results.summary}</div>
+
+                {/* Diagnoses */}
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  {results.diagnoses.map((diag, i) => {
+                    const sev = SEV_CONFIG[diag.severity] || SEV_CONFIG.medium;
+                    const urg = URG_CONFIG[diag.urgency] || URG_CONFIG.soon;
+                    const isExp = expandedIdx === i;
+                    return (
+                      <div key={i} className="fade-in-up"
+                        onClick={() => setExpandedIdx(isExp ? null : i)}
+                        style={{
+                          background: sev.bg,
+                          border: `1px solid ${sev.border}`,
+                          borderRadius: 14, padding: "14px 16px",
+                          cursor: "pointer", transition: "all 0.35s",
+                          boxShadow: isExp ? `0 0 24px ${sev.glow}` : "none",
+                          animationDelay: `${i * 0.1}s`,
+                        }}
+                      >
+                        {/* Header */}
+                        <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginBottom: 6 }}>
+                          <span style={{ fontSize: 20, flexShrink: 0, transition: "transform 0.3s", transform: isExp ? "scale(1.2)" : "scale(1)" }}>{sev.icon}</span>
+                          <div style={{ flex: 1 }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                              <span style={{ color: sev.color, fontSize: 14, fontWeight: 800 }}>{diag.problem}</span>
+                              <span style={{ fontSize: 13, transform: isExp ? "rotate(180deg)" : "none", transition: "transform 0.3s", color: "#3a3f4b" }}>▼</span>
+                            </div>
+                            <div style={{ display: "flex", gap: 5, marginTop: 5, flexWrap: "wrap" }}>
+                              <span style={{
+                                fontSize: 10, padding: "2px 8px", borderRadius: 4,
+                                background: `${sev.color}12`, color: sev.color,
+                                fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5,
+                              }}>{t[diag.severity] || diag.severity}</span>
+                              <span style={{
+                                fontSize: 10, padding: "2px 8px", borderRadius: 4,
+                                background: `${urg.color}12`, color: urg.color, fontWeight: 700,
+                              }}>{urg.icon} {t[diag.urgency] || diag.urgency}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Description */}
+                        <p style={{ fontSize: 12, color: "#6a7a8d", lineHeight: 1.7, margin: "0 0 0 30px" }}>{diag.description}</p>
+
+                        {/* Expanded Details */}
+                        {isExp && (
+                          <div className="fade-in" style={{ marginTop: 12, marginLeft: 30, display: "flex", flexDirection: "column", gap: 10 }}>
+                            {/* Causes */}
+                            {diag.causes?.length > 0 && (
+                              <div style={{ background: "rgba(0,0,0,0.2)", borderRadius: 10, padding: "12px 14px" }}>
+                                <div style={{ fontSize: 10, color: sev.color, fontWeight: 800, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>🔎 {t.cause}</div>
+                                {diag.causes.map((c, ci) => (
+                                  <div key={ci} style={{ fontSize: 12, color: "#8090a5", lineHeight: 1.6, padding: "2px 0", display: "flex", gap: 6 }}>
+                                    <span style={{ color: "#3a3f4b" }}>•</span> {c}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Repair + Cost */}
+                            <div style={{ background: "rgba(0,0,0,0.2)", borderRadius: 10, padding: "12px 14px" }}>
+                              <div style={{ fontSize: 10, color: "#ff9500", fontWeight: 800, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>🔧 {t.repair}</div>
+                              <div style={{ fontSize: 12, color: "#8090a5", lineHeight: 1.6, marginBottom: 8 }}>{diag.repair}</div>
+                              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                                {diag.estimated_cost && (
+                                  <span style={{ background: "rgba(255,149,0,0.1)", border: "1px solid rgba(255,149,0,0.2)", borderRadius: 6, padding: "4px 10px", color: "#ff9500", fontSize: 11, fontWeight: 700, fontFamily: "DM Mono" }}>💰 {diag.estimated_cost}</span>
+                                )}
+                                {diag.difficulty && (
+                                  <span style={{
+                                    background: diag.difficulty === "easy" ? "rgba(48,209,88,0.1)" : diag.difficulty === "medium" ? "rgba(255,149,0,0.1)" : "rgba(255,45,85,0.1)",
+                                    border: `1px solid ${diag.difficulty === "easy" ? "rgba(48,209,88,0.2)" : diag.difficulty === "medium" ? "rgba(255,149,0,0.2)" : "rgba(255,45,85,0.2)"}`,
+                                    borderRadius: 6, padding: "4px 10px",
+                                    color: diag.difficulty === "easy" ? "#30d158" : diag.difficulty === "medium" ? "#ff9500" : "#ff2d55",
+                                    fontSize: 11, fontWeight: 700,
+                                  }}>⚡ {t.difficulty}: {t[diag.difficulty] || diag.difficulty}</span>
+                                )}
+                                {diag.estimated_time && (
+                                  <span style={{ background: "rgba(0,212,255,0.1)", border: "1px solid rgba(0,212,255,0.2)", borderRadius: 6, padding: "4px 10px", color: "#00d4ff", fontSize: 11, fontWeight: 700 }}>⏱️ {diag.estimated_time}</span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Tools */}
+                            {diag.tools_needed?.length > 0 && (
+                              <div style={{ background: "rgba(100,120,200,0.05)", borderRadius: 10, padding: "12px 14px", border: "1px solid rgba(100,120,200,0.1)" }}>
+                                <div style={{ fontSize: 10, color: "#8899cc", fontWeight: 800, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>🧰 {t.toolsNeeded}</div>
+                                <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                                  {diag.tools_needed.map((tool, ti) => (
+                                    <span key={ti} style={{ background: "rgba(100,120,200,0.06)", border: "1px solid rgba(100,120,200,0.12)", borderRadius: 6, padding: "4px 10px", color: "#8899cc", fontSize: 11, fontWeight: 500 }}>🔹 {tool}</span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Repair Steps */}
+                            {diag.repair_steps?.length > 0 && (
+                              <div style={{
+                                background: "linear-gradient(135deg, rgba(255,149,0,0.05), rgba(255,45,85,0.03))",
+                                borderRadius: 12, padding: "14px 16px",
+                                border: "1px solid rgba(255,149,0,0.12)",
+                              }}>
+                                <div style={{ fontSize: 10, color: "#ff9500", fontWeight: 800, marginBottom: 10, textTransform: "uppercase", letterSpacing: 1 }}>📋 {t.repairSteps}</div>
+                                {diag.repair_steps.map((step, si) => (
+                                  <div key={si} className="fade-in" style={{
+                                    display: "flex", gap: 10, marginBottom: si < diag.repair_steps.length - 1 ? 8 : 0,
+                                    alignItems: "flex-start", animationDelay: `${si * 0.08}s`,
+                                  }}>
+                                    <div style={{
+                                      width: 24, height: 24, borderRadius: "50%",
+                                      background: "rgba(255,149,0,0.15)", border: "1px solid rgba(255,149,0,0.3)",
+                                      display: "flex", alignItems: "center", justifyContent: "center",
+                                      color: "#ff9500", fontSize: 11, fontWeight: 800, flexShrink: 0, fontFamily: "DM Mono",
+                                    }}>{si + 1}</div>
+                                    <div style={{ flex: 1 }}>
+                                      <div style={{ fontSize: 12, color: "#b0bec5", lineHeight: 1.7 }}>{step}</div>
+                                      {si < diag.repair_steps.length - 1 && (
+                                        <div style={{ width: 1, height: 6, background: "rgba(255,149,0,0.12)", marginLeft: 2, marginTop: 3 }} />
+                                      )}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Tips */}
+                            {diag.tips?.length > 0 && (
+                              <div style={{ background: "rgba(48,209,88,0.05)", borderRadius: 10, padding: "12px 14px", border: "1px solid rgba(48,209,88,0.08)" }}>
+                                <div style={{ fontSize: 10, color: "#30d158", fontWeight: 800, marginBottom: 6, textTransform: "uppercase", letterSpacing: 1 }}>💡 {t.tips}</div>
+                                {diag.tips.map((tip, ti) => (
+                                  <div key={ti} style={{ fontSize: 12, color: "#8090a5", lineHeight: 1.6, padding: "2px 0", display: "flex", gap: 6 }}>
+                                    <span style={{ color: "#30d158" }}>✓</span> {tip}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Disclaimer */}
+                <div style={{
+                  marginTop: 16, padding: "12px 14px",
+                  background: "rgba(255,149,0,0.03)",
+                  border: "1px solid rgba(255,149,0,0.08)",
+                  borderRadius: 10, fontSize: 11, color: "#3a3f4b",
+                  lineHeight: 1.6, textAlign: "center",
+                }}>{t.disclaimer}</div>
+              </div>
+            )}
+
+            {/* Empty State */}
+            {!results && !scanning && !error && (
+              <div style={{ textAlign: "center", padding: "40px 20px", color: "#1a1f2a" }}>
+                <div style={{ fontSize: 50, marginBottom: 12, opacity: 0.3 }}>🔧</div>
+                <div style={{ fontSize: 13 }}>{t.empty}</div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ═══════════ FAVORITES TAB ═══════════ */}
+        {mainTab === "favorites" && (
+          <div className="fade-in">
+            {favorites.length === 0 ? (
+              <div style={{ textAlign: "center", padding: "50px 20px", color: "#1a1f2a" }}>
+                <div style={{ fontSize: 50, marginBottom: 12, opacity: 0.3 }}>⭐</div>
+                <div style={{ fontSize: 13 }}>{t.noFavorites}</div>
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {favorites.map((fav, i) => (
+                  <div key={i} className="fade-in-up" style={{
+                    background: "rgba(255,255,255,0.02)",
+                    border: "1px solid rgba(255,204,0,0.12)",
+                    borderRadius: 12, padding: "14px 16px",
+                    animationDelay: `${i * 0.05}s`,
+                    transition: "all 0.3s",
+                  }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                          <span>{fav.tab === "obd" ? "📟" : "🔧"}</span>
+                          <span style={{ color: "#ff9500", fontWeight: 700, fontSize: 14, fontFamily: fav.tab === "obd" ? "DM Mono" : "DM Sans" }}>
+                            {fav.input}
+                          </span>
+                        </div>
+                        {fav.car && <div style={{ fontSize: 11, color: "#3a3f4b", marginBottom: 4 }}>🚘 {fav.car}</div>}
+                        {fav.result?.summary && (
+                          <div style={{ fontSize: 12, color: "#6a7a8d", lineHeight: 1.5 }}>
+                            {fav.result.summary.slice(0, 100)}{fav.result.summary.length > 100 ? "..." : ""}
+                          </div>
+                        )}
+                      </div>
+                      <div style={{ display: "flex", gap: 4 }}>
+                        <button onClick={() => {
+                          if (fav.tab === "obd") setObdCode(fav.input);
+                          else setSymptom(fav.input);
+                          setTab(fav.tab);
+                          setMainTab("scan");
+                          runDiagnosis(fav.input, fav.tab);
+                        }} style={{
+                          background: "rgba(255,149,0,0.1)", border: "1px solid rgba(255,149,0,0.2)",
+                          borderRadius: 6, padding: "6px 10px", cursor: "pointer",
+                          color: "#ff9500", fontSize: 11, fontWeight: 600,
+                        }}>↻</button>
+                        <button onClick={() => toggleFavorite(fav.input)} style={{
+                          background: "rgba(255,45,85,0.08)", border: "1px solid rgba(255,45,85,0.15)",
+                          borderRadius: 6, padding: "6px 10px", cursor: "pointer",
+                          color: "#ff2d55", fontSize: 11, fontWeight: 600,
+                        }}>✕</button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ═══════════ STATS TAB ═══════════ */}
+        {mainTab === "stats" && (
+          <div className="fade-in">
+            <div style={{
+              display: "grid",
+              gridTemplateColumns: screen.isPhone ? "1fr 1fr" : "1fr 1fr 1fr",
+              gap: 10, marginBottom: 16,
+            }}>
+              {/* Total scans */}
+              <div className="fade-in-up" style={{
+                background: "rgba(255,149,0,0.06)", border: "1px solid rgba(255,149,0,0.15)",
+                borderRadius: 12, padding: 16, textAlign: "center",
+              }}>
+                <div style={{ fontSize: 28, fontWeight: 900, color: "#ff9500", fontFamily: "DM Mono" }}>{stats.total}</div>
+                <div style={{ fontSize: 11, color: "#4a5060", marginTop: 4 }}>{t.totalScans}</div>
+              </div>
+
+              {/* Favorites count */}
+              <div className="fade-in-up" style={{
+                background: "rgba(255,204,0,0.06)", border: "1px solid rgba(255,204,0,0.15)",
+                borderRadius: 12, padding: 16, textAlign: "center",
+                animationDelay: "0.1s",
+              }}>
+                <div style={{ fontSize: 28, fontWeight: 900, color: "#ffcc00", fontFamily: "DM Mono" }}>{favorites.length}</div>
+                <div style={{ fontSize: 11, color: "#4a5060", marginTop: 4 }}>⭐ {t.tabFavorites}</div>
+              </div>
+
+              {/* Cache */}
+              <div className="fade-in-up" style={{
+                background: "rgba(0,212,255,0.06)", border: "1px solid rgba(0,212,255,0.15)",
+                borderRadius: 12, padding: 16, textAlign: "center",
+                animationDelay: "0.2s",
+                gridColumn: screen.isPhone ? "1 / -1" : "auto",
+              }}>
+                <div style={{ fontSize: 28, fontWeight: 900, color: "#00d4ff", fontFamily: "DM Mono" }}>{stats.cacheSize}</div>
+                <div style={{ fontSize: 11, color: "#4a5060", marginTop: 4 }}>💾 {t.cachedResults}</div>
+              </div>
+            </div>
+
+            {/* Top codes */}
+            {stats.topCodes.length > 0 && (
+              <div className="fade-in-up" style={{
+                background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)",
+                borderRadius: 12, padding: 16, animationDelay: "0.15s",
+              }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: "#d0d8e8", marginBottom: 12 }}>🏆 {t.topCodes}</div>
+                {stats.topCodes.map(([code, count], i) => (
+                  <div key={code} style={{
+                    display: "flex", justifyContent: "space-between", alignItems: "center",
+                    padding: "8px 10px", background: i === 0 ? "rgba(255,149,0,0.06)" : "rgba(0,0,0,0.1)",
+                    borderRadius: 8, marginBottom: 4,
+                  }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <span style={{
+                        fontSize: 12, fontWeight: 800, color: i === 0 ? "#ff9500" : "#4a5060",
+                        fontFamily: "DM Mono", width: 18, textAlign: "center",
+                      }}>#{i + 1}</span>
+                      <span style={{ fontFamily: "DM Mono", fontWeight: 700, color: "#8090a5", fontSize: 13 }}>{code}</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <div style={{
+                        width: Math.min(80, (count / stats.topCodes[0][1]) * 80), height: 4,
+                        background: "linear-gradient(90deg, #ff9500, #ff2d55)",
+                        borderRadius: 4,
+                      }} />
+                      <span style={{ fontSize: 11, color: "#4a5060", fontFamily: "DM Mono", minWidth: 20, textAlign: "right" }}>{count}x</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* No data */}
+            {stats.total === 0 && (
+              <div style={{ textAlign: "center", padding: "40px 20px", color: "#1a1f2a" }}>
+                <div style={{ fontSize: 50, marginBottom: 12, opacity: 0.3 }}>📊</div>
+                <div style={{ fontSize: 13 }}>{t.noHistory}</div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Footer */}
+        <div style={{
+          textAlign: "center", padding: "24px 0 8px",
+          fontSize: 10, color: "#15181f",
+        }}>AutoScan AI {t.version} — Powered by Claude</div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(AutoScanAI));
+</script>
+</body>
+</html>
